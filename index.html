@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Tetris 10 Complete</title>
+    <style>
+        body { 
+            background: #101010; color: #fff; font-family: sans-serif; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            height: 100vh; margin: 0; overflow: hidden; touch-action: none;
+        }
+        .info { font-size: 24px; font-weight: bold; margin-bottom: 10px; color: #00d2ff; }
+        canvas { border: 2px solid #666; background: #000; height: 50vh; width: auto; }
+        .controls { display: grid; grid-template-columns: repeat(4, 75px); grid-template-rows: repeat(2, 75px); grid-gap: 10px; margin-top: 20px; }
+        button {
+            width: 75px; height: 75px; background: #333; border: 1px solid #555; color: white;
+            font-size: 28px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
+            user-select: none; -webkit-tap-highlight-color: transparent;
+        }
+        button:active { background: #666; transform: scale(0.9); }
+        .btn-rot { background: #444; }
+        .btn-hard { grid-column: span 2; width: 160px; background: #822; font-size: 16px; }
+    </style>
+</head>
+<body>
+    <div class="info">SCORE: <span id="score">0</span></div>
+    <canvas id="tetris" width="300" height="600"></canvas>
+    
+    <div class="controls">
+        <button class="btn-rot" onpointerdown="playerRotate(-1, event)">↺</button>
+        <button class="btn-hard" onpointerdown="hardDrop(event)">HARD DROP</button>
+        <button class="btn-rot" onpointerdown="playerRotate(1, event)">↻</button>
+        <button onpointerdown="playerMove(-1, 0, event)">←</button>
+        <button onpointerdown="playerMove(0, 1, event)">↓</button>
+        <button onpointerdown="playerMove(1, 0, event)">→</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('tetris'), ctx = canvas.getContext('2d');
+    const COLS = 10, ROWS = 20, SIZE = 30;
+    ctx.scale(SIZE, SIZE);
+
+    // C#版の10種類の形状データを完全に定義
+    const SHAPES = [
+        [[1,1,1,1]], // I
+        [[1,1],[1,1]], // O
+        [[0,1,0],[1,1,1]], // T
+        [[0,1,1],[1,1,0]], // S
+        [[1,1,0],[0,1,1]], // Z
+        [[1,0,0],[1,1,1]], // L
+        [[0,0,1],[1,1,1]], // J
+        [[1]], // Dot
+        [[1,1]], // Mini-I
+        [[1,0],[1,1]] // Mini-L
+    ];
+    const COLORS = ['Cyan','Yellow','Purple','Green','Red','Orange','Blue','White','Pink','Lime'];
+
+    let grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+    let gridColors = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+    let score = 0, currentPos = {x: 4, y: 0}, currentPiece, currentColor;
+
+    function spawnPiece() {
+        const id = Math.floor(Math.random() * SHAPES.length);
+        currentPiece = JSON.parse(JSON.stringify(SHAPES[id]));
+        currentColor = COLORS[id];
+        currentPos = { x: Math.floor(COLS/2 - currentPiece[0].length / 2), y: 0 };
+        if (checkCollision(0, 0)) {
+            grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+            score = 0; document.getElementById('score').innerText = score;
+        }
+    }
+
+    function checkCollision(dx, dy, piece = currentPiece) {
+        for (let y = 0; y < piece.length; y++) {
+            for (let x = 0; x < piece[y].length; x++) {
+                if (piece[y][x]) {
+                    let nx = currentPos.x + x + dx, ny = currentPos.y + y + dy;
+                    if (nx < 0 || nx >= COLS || ny >= ROWS || (ny >= 0 && grid[ny][nx])) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function playerMove(dx, dy, e) {
+        if(e) e.preventDefault();
+        if (!checkCollision(dx, dy)) {
+            currentPos.x += dx; currentPos.y += dy;
+        } else if (dy > 0) {
+            lockAndClear();
+        }
+    }
+
+    function playerRotate(dir, e) {
+        if(e) e.preventDefault();
+        const r = currentPiece[0].length, c = currentPiece.length;
+        let newPiece = Array.from({length: r}, () => Array(c).fill(0));
+        
+        for (let y = 0; y < c; y++) {
+            for (let x = 0; x < r; x++) {
+                if (dir > 0) newPiece[x][c - 1 - y] = currentPiece[y][x];
+                else newPiece[r - 1 - x][y] = currentPiece[y][x];
+            }
+        }
+
+        const kicks = [0, 1, -1, 2, -2];
+        for (let k of kicks) {
+            if (!checkCollision(k, 0, newPiece)) {
+                currentPos.x += k; currentPiece = newPiece; return;
+            }
+        }
+    }
+
+    function hardDrop(e) {
+        if(e) e.preventDefault();
+        while (!checkCollision(0, 1)) currentPos.y++;
+        lockAndClear();
+    }
+
+    function lockAndClear() {
+        currentPiece.forEach((row, y) => row.forEach((v, x) => {
+            if (v && y + currentPos.y < ROWS) { 
+                grid[y + currentPos.y][x + currentPos.x] = 1; 
+                gridColors[y + currentPos.y][x + currentPos.x] = currentColor; 
+            }
+        }));
+        for (let y = ROWS - 1; y >= 0; y--) {
+            if (grid[y].every(v => v)) {
+                grid.splice(y, 1); gridColors.splice(y, 1);
+                grid.unshift(new Array(COLS).fill(0)); gridColors.unshift(new Array(COLS).fill(null));
+                score += 100; y++;
+            }
+        }
+        document.getElementById('score').innerText = score;
+        spawnPiece();
+    }
+
+    function draw() {
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, COLS, ROWS);
+        grid.forEach((row, y) => row.forEach((v, x) => {
+            if(v) { ctx.fillStyle = gridColors[y][x]; ctx.fillRect(x, y, 0.95, 0.95); }
+        }));
+        currentPiece.forEach((row, y) => row.forEach((v, x) => {
+            if(v) { ctx.fillStyle = currentColor; ctx.fillRect(x + currentPos.x, y + currentPos.y, 0.95, 0.95); }
+        }));
+    }
+
+    let dropCounter = 0, lastTime = 0;
+    function update(time = 0) {
+        const dt = time - lastTime; lastTime = time;
+        if ((dropCounter += dt) > 800) { playerMove(0, 1); dropCounter = 0; }
+        draw(); requestAnimationFrame(update);
+    }
+
+    spawnPiece(); update();
+</script>
+</body>
+</html>
